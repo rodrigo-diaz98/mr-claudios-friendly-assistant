@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, screen, shell, systemPreferences } from 'electron';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -25,6 +25,9 @@ const DRAG_FRAME_MS = 16;
 const PLACEMENT_PATH = join(homedir(), 'Library', 'Application Support', 'Mr Claudio Session Assistant', 'window.json');
 const POPOVER_WIDTH = 360;
 const POPOVER_ARROW_TOP = 44;
+const SPACE_CHANGED_NOTIFICATION = 'NSWorkspaceActiveSpaceDidChangeNotification';
+const SETTING_NAMES = ['alwaysOnTop', 'followCursor'];
+const DEFAULT_PLACEMENT = { corner: DEFAULT_CORNER, displayId: null, collapsed: false, alwaysOnTop: true, followCursor: false };
 
 let assistantWindow = null;
 let popoverWindow = null;
@@ -41,10 +44,52 @@ function loadPlacement() {
       corner: CORNERS.includes(saved.corner) ? saved.corner : DEFAULT_CORNER,
       displayId: saved.displayId ?? null,
       collapsed: saved.collapsed === true,
+      alwaysOnTop: saved.alwaysOnTop !== false,
+      followCursor: saved.followCursor === true,
     };
   } catch {
-    return { corner: DEFAULT_CORNER, displayId: null, collapsed: false };
+    return DEFAULT_PLACEMENT;
   }
+}
+
+function currentSettings() {
+  return { alwaysOnTop: placement.alwaysOnTop, followCursor: placement.followCursor };
+}
+
+function applyAlwaysOnTop() {
+  assistantWindow.setAlwaysOnTop(placement.alwaysOnTop);
+  assistantWindow.setVisibleOnAllWorkspaces(placement.alwaysOnTop);
+}
+
+function moveToCursorDisplay() {
+  if (!placement.followCursor) {
+    return;
+  }
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  if (display.id === screen.getDisplayMatching(assistantWindow.getBounds()).id) {
+    return;
+  }
+  closePopover();
+  placement = { ...placement, displayId: display.id };
+  savePlacement();
+  placeInCorner();
+}
+
+function setSetting(_event, name, value) {
+  if (!SETTING_NAMES.includes(name)) {
+    return currentSettings();
+  }
+  placement = { ...placement, [name]: value === true };
+  savePlacement();
+  if (name === 'alwaysOnTop') {
+    applyAlwaysOnTop();
+  }
+  return currentSettings();
+}
+
+function restart() {
+  app.relaunch();
+  app.exit(0);
 }
 
 function savePlacement() {
@@ -184,14 +229,18 @@ function createAssistantWindow() {
     height: WINDOW_HEIGHT,
     title: APP_NAME,
     titleBarStyle: 'customButtonsOnHover',
-    alwaysOnTop: true,
+    alwaysOnTop: placement.alwaysOnTop,
     resizable: false,
     fullscreenable: false,
-    visibleOnAllWorkspaces: true,
+    visibleOnAllWorkspaces: placement.alwaysOnTop,
     acceptFirstMouse: true,
     webPreferences: { preload: PRELOAD_PATH },
   });
   placeInCorner();
+  ipcMain.handle('get-settings', currentSettings);
+  ipcMain.handle('set-setting', setSetting);
+  ipcMain.on('restart', restart);
+  systemPreferences.subscribeWorkspaceNotification(SPACE_CHANGED_NOTIFICATION, moveToCursorDisplay);
   ipcMain.on('drag-start', startDrag);
   ipcMain.on('drag-end', endDrag);
   ipcMain.handle('is-collapsed', () => placement.collapsed);

@@ -23,6 +23,8 @@ Desktop and terminal sessions share one list, and each row says "Desktop" or "Te
 
 The window sits in a corner of the screen and pops up (without taking focus) when a session turns orange or yellow. It has no title bar: drag it by the header, and hover the top-left corner to show the close and minimize buttons. When you let go, it snaps to the nearest corner of that display, and it opens there next time (saved in `window.json`, next to `sessions.json`). The chevron button on the header collapses the window into a one-line bar, staying in its corner: one Claudio, a count per status chip (hover a chip for its label) and the two buttons, with the title hidden and the window only as wide as that line. The close and minimize buttons are hidden while collapsed, so the whole bar drags; expand to use them. Click the chevron again to expand. The arrow button under it opens the first session in the list in Claude, collapsed or not. The window remembers whether it was collapsed.
 
+The sliders button left of the chevron opens the settings menu (hidden while collapsed). "Always on top" keeps the window above other windows and on every desktop, and is on by default. "Follow the cursor" moves the window, in the same corner, to the display your pointer is on each time you switch desktops, and is off by default. Both are saved in `window.json`. "Restart assistant" relaunches the window. Click outside the menu or press Escape to close it.
+
 ## Reply from the window
 
 Click a session's card to open a popover beside the window, on the side facing the middle of the screen. It shows Claude's full latest response (or your latest prompt, until Claude replies) on a cream printout with a torn top edge, and lets you answer without switching apps:
