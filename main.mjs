@@ -232,10 +232,10 @@ function createAssistantWindow() {
     alwaysOnTop: placement.alwaysOnTop,
     resizable: false,
     fullscreenable: false,
-    visibleOnAllWorkspaces: placement.alwaysOnTop,
     acceptFirstMouse: true,
     webPreferences: { preload: PRELOAD_PATH },
   });
+  applyAlwaysOnTop();
   placeInCorner();
   ipcMain.handle('get-settings', currentSettings);
   ipcMain.handle('set-setting', setSetting);
