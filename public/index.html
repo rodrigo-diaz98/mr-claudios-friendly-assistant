@@ -110,6 +110,11 @@
     }
     .restart-button:hover { color: var(--on-accent); background: var(--claude); border-color: var(--claude); }
     .restart-button:disabled { opacity: 0.6; cursor: default; }
+    .restart-button[hidden] { display: none; }
+    .restart-button + .restart-button { margin-top: 6px; }
+    #update-check-button { margin-top: 8px; }
+    .restart-button.update-link { text-align: center; text-decoration: none; color: var(--on-accent); background: var(--claude); border-color: var(--claude); }
+    .restart-button.update-link:hover { background: var(--text); border-color: var(--text); }
     .hero-button {
       display: grid;
       place-items: center;
@@ -410,6 +415,8 @@
       </span>
       <input class="switch" type="checkbox" data-setting="followCursor">
     </label>
+    <button id="update-check-button" class="restart-button" type="button">Check for updates</button>
+    <a id="settings-update-link" class="restart-button update-link" hidden></a>
     <button id="restart-button" class="restart-button" type="button">Restart assistant</button>
   </div>
   <main id="content" class="content">
@@ -841,6 +848,15 @@
         ? 'Hide archived'
         : `Show archived (${archivedCount})`;
 
+      const settingsUpdateLink = document.getElementById('settings-update-link');
+      const { update } = latestState;
+      settingsUpdateLink.hidden = !update;
+      updateCheckButton.hidden = Boolean(update);
+      if (update) {
+        settingsUpdateLink.href = update.url;
+        settingsUpdateLink.textContent = `Update · ${update.commitsBehind} new ${update.commitsBehind === 1 ? 'commit' : 'commits'}`;
+      }
+
       const visibleSessions = latestState.sessions.filter((session) => showArchived || !session.isArchived);
       const [firstSession] = visibleSessions;
       const firstSessionButton = document.getElementById('first-session-button');
@@ -935,6 +951,33 @@
       const { setting } = event.target.dataset;
       window.assistantWindow?.setSetting(setting, event.target.checked).then(showSettings);
     });
+    const updateCheckButton = document.getElementById('update-check-button');
+    const UPDATE_CHECK_LABEL = 'Check for updates';
+    const UPDATE_RESULT_MS = 3000;
+    let updateCheckTimer = null;
+
+    function showUpdateCheckResult(text) {
+      updateCheckButton.textContent = text;
+      updateCheckButton.disabled = false;
+      clearTimeout(updateCheckTimer);
+      updateCheckTimer = setTimeout(() => {
+        updateCheckButton.textContent = UPDATE_CHECK_LABEL;
+      }, UPDATE_RESULT_MS);
+    }
+
+    updateCheckButton.addEventListener('click', async () => {
+      clearTimeout(updateCheckTimer);
+      updateCheckButton.disabled = true;
+      updateCheckButton.textContent = 'Checking…';
+      const response = await fetch('/api/update/check', { method: 'POST' }).catch(() => null);
+      if (!response?.ok) {
+        showUpdateCheckResult("Couldn't reach GitHub");
+        return;
+      }
+      const { commitsBehind } = await response.json();
+      showUpdateCheckResult(commitsBehind > 0 ? UPDATE_CHECK_LABEL : 'Up to date ✓');
+    });
+
     document.getElementById('restart-button').addEventListener('click', (event) => {
       event.currentTarget.disabled = true;
       event.currentTarget.textContent = 'Restarting…';

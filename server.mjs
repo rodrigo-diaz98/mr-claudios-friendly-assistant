@@ -18,6 +18,7 @@ import {
 } from './session-state.mjs';
 import { readDesktopMetadata } from './desktop-metadata.mjs';
 import { createReplyBridge } from './reply-bridge.mjs';
+import { commitsBehindUpstream, updateSessionUrl } from './update-check.mjs';
 import {
   entrypointOfEntries,
   hasPendingBackgroundAgents,
@@ -41,6 +42,7 @@ const savedStatePath = join(homedir(), 'Library', 'Application Support', 'Mr Cla
 const SAVE_DELAY_MS = 500;
 const TRANSCRIPT_SETTLE_MS = 300;
 const TICK_INTERVAL_MS = 5000;
+const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 const PAGE_TYPES = { '/': 'text/html', '/popover.html': 'text/html', '/theme.css': 'text/css' };
 const replyBridge = createReplyBridge();
 
@@ -68,6 +70,7 @@ let lastPublishedJson = '';
 let publishQueue = Promise.resolve();
 let isPublishPending = false;
 let saveTimer = null;
+let commitsBehind = 0;
 
 function saveSoon() {
   clearTimeout(saveTimer);
@@ -85,7 +88,13 @@ async function currentState() {
   const now = Date.now();
   const sessions = replyBridge.withBridgeState(sortSessions(expireFinishedSessions(sessionsWithMetadata, now)), now);
   const activeSessions = sessions.filter((session) => !session.isArchived);
-  return { light: generalLight(activeSessions), sessions };
+  const update = commitsBehind > 0 ? { commitsBehind, url: updateSessionUrl(here) } : null;
+  return { light: generalLight(activeSessions), sessions, update };
+}
+
+async function checkForUpdate() {
+  commitsBehind = await commitsBehindUpstream(here);
+  await publishState();
 }
 
 async function publishNow() {
@@ -210,6 +219,15 @@ async function handleHookEvent(request, response) {
   setSessionsById(applyHookEvent(sessionsById, { eventName, payload, now }).sessionsById);
 }
 
+async function handleUpdateCheck(response) {
+  try {
+    await checkForUpdate();
+    sendJson(response, 200, { commitsBehind });
+  } catch {
+    sendStatus(response, 502);
+  }
+}
+
 async function handleState(response) {
   sendJson(response, 200, await currentState());
 }
@@ -292,6 +310,8 @@ const server = createServer(async (request, response) => {
       await handleHookEvent(request, response);
     } else if (request.method === 'POST' && pathname === '/acknowledge') {
       await handleAcknowledge(request, response);
+    } else if (request.method === 'POST' && pathname === '/api/update/check') {
+      await handleUpdateCheck(response);
     } else if (request.method === 'GET' && pathname === '/api/state') {
       await handleState(response);
     } else if (request.method === 'GET' && pathname === '/api/stream') {
@@ -326,6 +346,8 @@ watch(projectsDir, { recursive: true }, (eventType, fileName) => {
 });
 
 setInterval(() => tick().catch(() => {}), TICK_INTERVAL_MS);
+checkForUpdate().catch(() => {});
+setInterval(() => checkForUpdate().catch(() => {}), UPDATE_CHECK_INTERVAL_MS);
 
 server.listen(port, '127.0.0.1', () => {
   console.log(`session-assistant on http://127.0.0.1:${port} with ${sessionsById.size} sessions`);

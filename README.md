@@ -25,6 +25,8 @@ The window sits in a corner of the screen and pops up (without taking focus) whe
 
 The sliders button left of the chevron opens the settings menu (hidden while collapsed). "Always on top" keeps the window above other windows and on every desktop, and is on by default. "Follow the cursor" moves the window, in the same corner, to the display your pointer is on each time you switch desktops, and is off by default. Both are saved in `window.json`. "Restart assistant" relaunches the window. Click outside the menu or press Escape to close it.
 
+The settings menu also checks for a new version. The server runs `git fetch` at start and every 30 minutes and counts the commits on this folder's GitHub branch that are not here yet. While there are none, the menu shows "Check for updates", which runs the check right away and answers "Up to date ✓" (or "Couldn't reach GitHub"). When there are some, that button is replaced by a Claude-colored "Update · N new commits" button. Clicking it opens a new Claude Code session in this folder with an update prompt already typed in. The prompt names this folder and runs every command there, so it still updates the running copy when the new session starts in a worktree. It checks for local changes first, then `git pull --ff-only`, `pnpm install`, `pnpm test`, restart the assistant and summarize what changed. Nothing runs until you send that prompt.
+
 ## Reply from the window
 
 Click a session's card to open a popover beside the window, on the side facing the middle of the screen. It shows Claude's full latest response (or your latest prompt, until Claude replies) on a cream printout with a torn top edge, and lets you answer without switching apps:
